@@ -10,17 +10,26 @@ internal sealed class CommandPaletteHotKeyValidator(
     private static readonly TimeSpan readRetryDelay =
         TimeSpan.FromMilliseconds(25);
 
-    public async Task<string?> ValidateAsync(
+    public async Task<HotKeyValidationResult> ValidateAsync(
         IReadOnlyCollection<ClientInstance> clients,
         Keys hotKey,
         CancellationToken cancellationToken,
         IReadOnlyCollection<string>? allowedConflictingDefinitions = null)
     {
+        List<string> details = ["key=" + FormatHotKey(hotKey)];
+
+        HotKeyValidationResult Fail(string error)
+        {
+            return new HotKeyValidationResult(
+                error,
+                string.Join("; ", details));
+        }
+
         var keyCode = hotKey & Keys.KeyCode;
 
         if (keyCode == Keys.None || IsModifierKey(keyCode))
         {
-            return "Choose a shortcut that includes a non-modifier key.";
+            return Fail("Choose a shortcut that includes a non-modifier key.");
         }
 
         var clientsByKeyMapPath =
@@ -35,10 +44,14 @@ internal sealed class CommandPaletteHotKeyValidator(
 
             if (path == null)
             {
-                return string.Concat(
+                details.Add(string.Concat(
+                    "keymap path unresolved for ",
+                    GetClientDisplayName(client)));
+
+                return Fail(string.Concat(
                     "Could not locate keymap.ini for ",
                     GetClientDisplayName(client),
-                    ". The shortcut was not changed.");
+                    ". The shortcut was not changed."));
             }
 
             if (!clientsByKeyMapPath.TryGetValue(path, out var pathClients))
@@ -52,14 +65,65 @@ internal sealed class CommandPaletteHotKeyValidator(
 
         if (clientsByKeyMapPath.Count == 0)
         {
-            return "Start a game client before changing the Command Palette shortcut so its game controls can be checked.";
+            details.Add("no running clients");
+            return Fail("Start a game client before changing the shortcut so its game controls can be checked.");
         }
 
         List<string> conflicts = [];
+        List<string> ignoredBindings = [];
 
         foreach (var entry in clientsByKeyMapPath)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            var pilots = string.Join(
+                ", ",
+                entry.Value
+                    .Select(GetClientDisplayName)
+                    .Distinct(StringComparer.OrdinalIgnoreCase));
+
+            // A pristine client does not materialize keymap.ini until the
+            // player changes/saves Control Options; it is then running on its
+            // built-in defaults. Check those instead of refusing every key.
+            if (!File.Exists(entry.Key))
+            {
+                details.Add(string.Concat(
+                    "keymap=",
+                    entry.Key,
+                    " (missing, checked built-in defaults)"));
+
+                foreach (var defaultBinding in GameDefaultKeyBindings.All)
+                {
+                    if (!GameKeyChordParser.TryParse(
+                            defaultBinding.Value,
+                            out var defaultChord,
+                            out _) ||
+                        defaultChord == null ||
+                        Normalize(defaultChord.KeyData) != Normalize(hotKey))
+                    {
+                        continue;
+                    }
+
+                    var definitionName = GameCommandCatalog
+                        .GetDefinitionNames(defaultBinding.Key)[0];
+
+                    if (allowedConflictingDefinitions?.Contains(
+                            definitionName,
+                            StringComparer.OrdinalIgnoreCase) == true)
+                    {
+                        continue;
+                    }
+
+                    conflicts.Add(
+                        string.Concat(
+                            "'",
+                            definitionName,
+                            "' (built-in default) for ",
+                            pilots));
+                }
+
+                continue;
+            }
 
             var readResult = await ReadKeyMapAsync(
                     entry.Key,
@@ -68,9 +132,10 @@ internal sealed class CommandPaletteHotKeyValidator(
 
             if (!readResult.Succeeded)
             {
-                return string.Concat(
+                details.Add(string.Concat("keymap=", entry.Key, " (read failed)"));
+                return Fail(string.Concat(
                     readResult.Error,
-                    " The shortcut was not changed.");
+                    " The shortcut was not changed."));
             }
 
             if (!GameKeyMapDocument.TryParse(
@@ -79,34 +144,47 @@ internal sealed class CommandPaletteHotKeyValidator(
                     out var parseError) ||
                 document == null)
             {
-                return string.Concat(
+                details.Add(string.Concat("keymap=", entry.Key, " (parse failed)"));
+                return Fail(string.Concat(
                     "Could not verify game controls in ",
                     entry.Key,
                     ": ",
                     parseError,
-                    " The shortcut was not changed.");
+                    " The shortcut was not changed."));
             }
 
-            foreach (var binding in document.GetBindings())
+            var bindings = document.GetBindings();
+
+            details.Add(string.Concat(
+                "keymap=",
+                entry.Key,
+                " (profile ",
+                document.ActiveUserProfile,
+                ", ",
+                bindings.Count.ToString(
+                    System.Globalization.CultureInfo.InvariantCulture),
+                " bindings)"));
+
+            foreach (var binding in bindings)
             {
                 if (!GameKeyChordParser.TryParse(
                         binding.SourceText,
                         out var chord,
-                        out var bindingError))
+                        out _))
                 {
-                    if (LooksLikeMouseBinding(binding.SourceText))
+                    // Joystick, mouse and other non-keyboard bindings (or key
+                    // names the parser does not know yet) cannot be compared.
+                    // Skipping them keeps one odd binding from blocking every
+                    // shortcut; they are listed in the diagnostics instead.
+                    if (!LooksLikeMouseBinding(binding.SourceText))
                     {
-                        continue;
+                        ignoredBindings.Add(string.Concat(
+                            binding.DefinitionName,
+                            "=",
+                            binding.SourceText));
                     }
 
-                    return string.Concat(
-                        "Could not verify game action '",
-                        binding.DefinitionName,
-                        "' in ",
-                        entry.Key,
-                        ": ",
-                        bindingError,
-                        " The shortcut was not changed.");
+                    continue;
                 }
 
                 if (chord == null ||
@@ -122,12 +200,6 @@ internal sealed class CommandPaletteHotKeyValidator(
                     continue;
                 }
 
-                var pilots = string.Join(
-                    ", ",
-                    entry.Value
-                        .Select(GetClientDisplayName)
-                        .Distinct(StringComparer.OrdinalIgnoreCase));
-
                 conflicts.Add(
                     string.Concat(
                         "'",
@@ -139,16 +211,27 @@ internal sealed class CommandPaletteHotKeyValidator(
             }
         }
 
-        if (conflicts.Count == 0)
+        if (ignoredBindings.Count > 0)
         {
-            return null;
+            details.Add(string.Concat(
+                "ignored unrecognized bindings: ",
+                string.Join(
+                    ", ",
+                    ignoredBindings.Distinct(StringComparer.OrdinalIgnoreCase))));
         }
 
-        return string.Concat(
+        if (conflicts.Count == 0)
+        {
+            return new HotKeyValidationResult(
+                null,
+                string.Join("; ", details));
+        }
+
+        return Fail(string.Concat(
             FormatHotKey(hotKey),
             " conflicts with game controls: ",
             string.Join("; ", conflicts.Distinct(StringComparer.OrdinalIgnoreCase)),
-            ". Choose another shortcut.");
+            ". Choose another shortcut."));
     }
 
     public static string FormatHotKey(Keys hotKey)
@@ -329,3 +412,11 @@ internal sealed class CommandPaletteHotKeyValidator(
         }
     }
 }
+
+/// <summary>
+/// Outcome of a shortcut check. <see cref="Error"/> is shown to the player;
+/// <see cref="Details"/> describes what was checked, for the diagnostics.
+/// </summary>
+internal sealed record HotKeyValidationResult(
+    string? Error,
+    string Details);

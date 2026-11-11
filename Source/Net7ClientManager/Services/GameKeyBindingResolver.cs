@@ -177,28 +177,9 @@ internal sealed class GameKeyBindingResolver(
     {
         resolution = default!;
 
-        // Original Earth & Beyond keyboard defaults. These are only consulted
-        // when keymap.ini itself does not exist, which represents an untouched
-        // Control Options setup. Do not add uncertain mappings here.
-        var sourceText = command switch
-        {
-            GameCommand.FireAll => "F",
-            GameCommand.TargetNearestNavigation => "W",
-            GameCommand.TargetNearestObject => "X",
-            GameCommand.NextContextTarget => "D",
-            GameCommand.PreviousContextTarget => "C",
-            GameCommand.NextTarget => "N",
-            GameCommand.PreviousTarget => "P",
-            GameCommand.Warp => "Q",
-            GameCommand.Formation => "T",
-            GameCommand.FireActivateSlot1 => "1",
-            GameCommand.FireActivateSlot2 => "2",
-            GameCommand.FireActivateSlot3 => "3",
-            GameCommand.FireActivateSlot4 => "4",
-            GameCommand.FireActivateSlot5 => "5",
-            GameCommand.FireActivateSlot6 => "6",
-            _ => null,
-        };
+        // Only consulted when keymap.ini itself does not exist, which
+        // represents an untouched Control Options setup.
+        var sourceText = GameDefaultKeyBindings.GetSourceText(command);
 
         if (sourceText == null)
         {

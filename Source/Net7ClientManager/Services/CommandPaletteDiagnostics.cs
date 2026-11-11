@@ -11,7 +11,7 @@ internal sealed record CommandPaletteDiagnosticEntry(
 
 internal sealed class CommandPaletteDiagnostics
 {
-    private const int MaximumEntries = 10;
+    private const int MaximumEntries = 20;
     private readonly object sync = new();
     private readonly Queue<CommandPaletteDiagnosticEntry> entries = new();
 

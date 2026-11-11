@@ -118,9 +118,13 @@ public sealed partial class MainForm
                 .Append(" | ")
                 .Append(client.State)
                 .AppendLine();
+
+            AppendKeyMapDiagnostics(
+                builder,
+                this.clientManager.GetKeyMapPath(client));
         }
 
-        builder.AppendLine("Recent Command Palette events (last 10):");
+        builder.AppendLine("Recent Command Palette and shortcut events (oldest first):");
 
         var paletteEntries = this.commandPaletteDiagnostics.Snapshot();
 
@@ -158,6 +162,46 @@ public sealed partial class MainForm
         }
 
         return builder.ToString();
+    }
+
+    private static void AppendKeyMapDiagnostics(
+        StringBuilder builder,
+        string? keyMapPath)
+    {
+        builder.Append("    keymap.ini: ");
+
+        if (keyMapPath == null)
+        {
+            builder.AppendLine("path could not be resolved from client.exe");
+            return;
+        }
+
+        builder.Append(keyMapPath);
+
+        try
+        {
+            var file = new FileInfo(keyMapPath);
+
+            if (!file.Exists)
+            {
+                builder.AppendLine(
+                    " | missing (Control Options never saved; built-in defaults in use)");
+                return;
+            }
+
+            builder.Append(" | ")
+                .Append(file.Length)
+                .Append(" bytes | modified UTC ")
+                .AppendLine(file.LastWriteTimeUtc.ToString("O"));
+        }
+        catch (Exception exception) when (
+            exception is IOException or
+            UnauthorizedAccessException or
+            System.Security.SecurityException)
+        {
+            builder.Append(" | not accessible: ")
+                .AppendLine(exception.Message);
+        }
     }
 
     private static string? ResolveSlotName(

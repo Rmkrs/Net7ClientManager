@@ -74,8 +74,20 @@ public sealed partial class MainForm
         {
             using var form = new InGameOptionsForm(
                 initialValues,
-                this.clientManager.ValidateCommandPaletteHotKeyAsync,
-                this.clientManager.ValidateFleetFireAllHotKeyAsync,
+                (hotKey, cancellationToken) =>
+                    this.ValidateHotKeyWithDiagnosticsAsync(
+                        "Command Palette shortcut",
+                        processId,
+                        this.clientManager.ValidateCommandPaletteHotKeyAsync(
+                            hotKey,
+                            cancellationToken)),
+                (hotKey, cancellationToken) =>
+                    this.ValidateHotKeyWithDiagnosticsAsync(
+                        "Fleet Fire All shortcut",
+                        processId,
+                        this.clientManager.ValidateFleetFireAllHotKeyAsync(
+                            hotKey,
+                            cancellationToken)),
                 previewOwner =>
                     this.PickCommandPaletteFixedPosition(
                         processId,
@@ -109,7 +121,46 @@ public sealed partial class MainForm
         }
     }
 
+    private async Task<string?> ValidateHotKeyWithDiagnosticsAsync(
+        string label,
+        int processId,
+        Task<HotKeyValidationResult> validation)
+    {
+        var result = await validation.ConfigureAwait(true);
+        var client = this.clientManager.Clients.FirstOrDefault(candidate =>
+            candidate.ProcessId == processId);
+
+        this.RecordCommandPaletteDiagnostic(
+            string.Concat(
+                label,
+                result.Error == null ? " accepted" : " rejected"),
+            client,
+            result.Error == null
+                ? result.Details
+                : string.Concat(result.Error, " | ", result.Details));
+
+        return result.Error;
+    }
+
     private string? TryApplyInGameOptions(
+        int processId,
+        InGameOptionsValues values)
+    {
+        var error = this.TryApplyInGameOptionsCore(processId, values);
+
+        if (error != null)
+        {
+            this.RecordCommandPaletteDiagnostic(
+                "Settings rejected",
+                this.clientManager.Clients.FirstOrDefault(candidate =>
+                    candidate.ProcessId == processId),
+                error);
+        }
+
+        return error;
+    }
+
+    private string? TryApplyInGameOptionsCore(
         int processId,
         InGameOptionsValues values)
     {

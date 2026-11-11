@@ -973,7 +973,7 @@ public sealed class ClientManager : IDisposable
         this.forgeContributionCoordinator.SettingsChanged();
     }
 
-    internal Task<string?> ValidateCommandPaletteHotKeyAsync(
+    internal Task<HotKeyValidationResult> ValidateCommandPaletteHotKeyAsync(
         Keys hotKey,
         CancellationToken cancellationToken)
     {
@@ -989,7 +989,7 @@ public sealed class ClientManager : IDisposable
             cancellationToken);
     }
 
-    internal Task<string?> ValidateFleetFireAllHotKeyAsync(
+    internal Task<HotKeyValidationResult> ValidateFleetFireAllHotKeyAsync(
         Keys hotKey,
         CancellationToken cancellationToken)
     {
@@ -1004,6 +1004,11 @@ public sealed class ClientManager : IDisposable
             hotKey,
             cancellationToken,
             GameCommandCatalog.GetDefinitionNames(GameCommand.FireAll));
+    }
+
+    internal string? GetKeyMapPath(ClientInstance client)
+    {
+        return this.gameKeyMapLocator.Locate(client);
     }
 
     internal bool IsMissionWikiFeatureEnabled(int processId)

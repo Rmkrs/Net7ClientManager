@@ -315,7 +315,7 @@ internal static class HelpArticleCatalog
                 [
                     new HelpArticleSection(
                         "The Client Manager menu",
-                        "The small Client Manager tab belongs to the hosted game window. Open it to launch the major features and toggle addon windows without returning to the desktop dashboard."),
+                        "The small CM tab (short for Client Manager) belongs to the hosted game window. Open it to launch the major features and toggle addon windows without returning to the desktop dashboard."),
                     new HelpArticleSection(
                         "Mission Wiki in game or beside it",
                         "Enable Mission Wiki in In-game Options. The in-game reader follows the mission selected in Earth & Beyond. Pop it out for a resizable desktop companion with the pilot's mission list, current objective, observed mission steps, Wiki guidance, and Set destination actions."),

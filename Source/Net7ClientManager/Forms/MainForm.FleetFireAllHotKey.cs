@@ -20,7 +20,9 @@ public sealed partial class MainForm
         [
             FleetCommandBlock.For(
                 FleetCommandScope.Pilot,
-                FleetCommandStep.Action(BuiltInInputActionProvider.FireAllName)),
+                FleetCommandStep.Action(BuiltInInputActionProvider.FireAllName),
+                // Waits only for the user's extra fleet command delay.
+                FleetCommandStep.Delay(0)),
             FleetCommandBlock.For(
                 FleetCommandScope.Followers,
                 FleetCommandStep.SetTitle("Assisting {pilot}", durationMilliseconds: 5000),

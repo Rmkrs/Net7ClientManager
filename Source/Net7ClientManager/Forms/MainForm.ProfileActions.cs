@@ -71,10 +71,18 @@ public sealed partial class MainForm
         this.deleteProfileButton.Enabled = hasProfile;
         this.addSlotButton.Enabled = hasProfile;
         this.editLayoutButton.Enabled = hasProfile;
+
+        var creatingMissingClients =
+            this.clientManager.IsCreatingMissingClients;
+
+        this.createMissingClientsButton.Text = creatingMissingClients
+            ? "Stop"
+            : "Create missing";
         this.createMissingClientsButton.Enabled =
-            hasProfile &&
-            hasSlots &&
-            !this.clientManager.IsManagedClientLaunchInProgress;
+            creatingMissingClients ||
+            (hasProfile &&
+             hasSlots &&
+             !this.clientManager.IsManagedClientLaunchInProgress);
         this.keepClientsAliveCheckBox.Enabled = hasProfile;
         this.UpdateQuickLaunchControlState();
 

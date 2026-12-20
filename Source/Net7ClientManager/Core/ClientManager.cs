@@ -178,6 +178,9 @@ public sealed class ClientManager : IDisposable
     private readonly GameAccountStore gameAccountStore = new();
     private List<GameAccount> accounts;
     private bool createMissingClientsRequested;
+    private bool clientCreationTickActive;
+    private bool launcherPathPromptOpen;
+    private bool launcherPathPromptDeclined;
     private DateTimeOffset? nextMissingClientStartAllowedAt;
     private IWin32Window? automationOwner;
     private static readonly TimeSpan missingClientStartCooldown = TimeSpan.FromSeconds(2);
@@ -533,6 +536,33 @@ public sealed class ClientManager : IDisposable
 
     public bool KeepClientsAlive =>
         this.ActiveProfile?.KeepClientsAlive == true;
+
+    public bool IsCreatingMissingClients =>
+        this.createMissingClientsRequested;
+
+    public int ExtraLoginDelayMilliseconds
+    {
+        get => this.settings.ExtraLoginDelayMilliseconds;
+        set
+        {
+            var delay = Math.Clamp(
+                value,
+                0,
+                AppSettings.MaximumExtraLoginDelayMilliseconds);
+
+            if (this.settings.ExtraLoginDelayMilliseconds == delay)
+            {
+                return;
+            }
+
+            this.settings.ExtraLoginDelayMilliseconds = delay;
+            this.SaveSettings();
+        }
+    }
+
+    private TimeSpan ExtraLoginDelay =>
+        TimeSpan.FromMilliseconds(
+            this.settings.ExtraLoginDelayMilliseconds);
 
     public bool IsManagedClientLaunchInProgress =>
         this.IsWaitingForExpectedManagerStartedClient() ||
@@ -4418,9 +4448,26 @@ public sealed class ClientManager : IDisposable
         }
 
         this.automationOwner = owner;
+        this.launcherPathPromptDeclined = false;
         this.ClearManagedClientLaunchFailures();
         this.createMissingClientsRequested = true;
         this.TickClientCreationAutomation();
+    }
+
+    /// <summary>
+    /// Stops starting further clients. A client that is already starting
+    /// finishes normally. Keep alive is switched off as well, because it
+    /// would otherwise continue to start the remaining slots.
+    /// </summary>
+    public void StopCreatingMissingClients()
+    {
+        this.createMissingClientsRequested = false;
+
+        if (this.ActiveProfile is { KeepClientsAlive: true } profile)
+        {
+            profile.KeepClientsAlive = false;
+            this.SaveSettings();
+        }
     }
 
     public void SetCurrentProfileKeepAlive(
@@ -4442,6 +4489,7 @@ public sealed class ClientManager : IDisposable
 
         if (enabled)
         {
+            this.launcherPathPromptDeclined = false;
             this.ClearManagedClientLaunchFailures();
             this.TickClientCreationAutomation();
         }
@@ -9694,6 +9742,28 @@ public sealed class ClientManager : IDisposable
 
     private void TickClientCreationAutomation()
     {
+        // Starting a client can show a modal dialog, which keeps pumping the
+        // automation timer. Nested ticks must not start the same slot again.
+        if (this.clientCreationTickActive ||
+            this.launcherPathPromptOpen)
+        {
+            return;
+        }
+
+        this.clientCreationTickActive = true;
+
+        try
+        {
+            this.StartNextMissingClient();
+        }
+        finally
+        {
+            this.clientCreationTickActive = false;
+        }
+    }
+
+    private void StartNextMissingClient()
+    {
         var profile = this.ActiveProfile;
 
         if (profile == null)
@@ -9705,6 +9775,14 @@ public sealed class ClientManager : IDisposable
         if (!this.createMissingClientsRequested &&
             !profile.KeepClientsAlive)
         {
+            return;
+        }
+
+        // The launcher prompt was cancelled. Ask again only after the user
+        // explicitly requests another launch.
+        if (this.launcherPathPromptDeclined)
+        {
+            this.createMissingClientsRequested = false;
             return;
         }
 
@@ -9746,6 +9824,11 @@ public sealed class ClientManager : IDisposable
             missingSlot.Id,
             this.automationOwner,
             out _);
+
+        if (this.launcherPathPromptDeclined)
+        {
+            this.createMissingClientsRequested = false;
+        }
 
         this.nextMissingClientStartAllowedAt =
             DateTimeOffset.UtcNow + missingClientStartCooldown;
@@ -10162,7 +10245,7 @@ public sealed class ClientManager : IDisposable
                     } &&
                     DateTimeOffset.UtcNow -
                     client.LoginSubmittedAt.Value >=
-                    TimeSpan.FromSeconds(10))
+                    TimeSpan.FromSeconds(10) + this.ExtraLoginDelay)
                 {
                     client.State = ClientState.WaitingForLogin;
                     client.LoginScreenObservedAt = DateTimeOffset.UtcNow;
@@ -10362,7 +10445,8 @@ public sealed class ClientManager : IDisposable
 
         var loginScreenReadyAt =
             client.LoginScreenObservedAt.Value +
-            loginScreenSettleDelay;
+            loginScreenSettleDelay +
+            this.ExtraLoginDelay;
 
         if (DateTimeOffset.UtcNow < loginScreenReadyAt)
         {
@@ -10506,7 +10590,8 @@ public sealed class ClientManager : IDisposable
 
             var characterSelectionReadyAt =
                 client.CharacterSelectionObservedAt.Value +
-                characterSelectionScreenSettleDelay;
+                characterSelectionScreenSettleDelay +
+                this.ExtraLoginDelay;
 
             if (DateTimeOffset.UtcNow <
                 characterSelectionReadyAt)
@@ -10608,7 +10693,8 @@ public sealed class ClientManager : IDisposable
         client.EnterGameSubmittedAt = null;
         client.EnterGameClickAt =
             DateTimeOffset.UtcNow +
-            characterSelectionAnimationDelay;
+            characterSelectionAnimationDelay +
+            this.ExtraLoginDelay;
 
         client.AutomationStatus =
             $"Selected character {character.Name}; waiting for presentation animation";
@@ -15264,9 +15350,31 @@ public sealed class ClientManager : IDisposable
     {
         if (IsValidLauncherPath(this.settings.PathToNet7Launcher))
         {
+            this.launcherPathPromptDeclined = false;
             return this.settings.PathToNet7Launcher;
         }
 
+        if (this.launcherPathPromptOpen)
+        {
+            return null;
+        }
+
+        this.launcherPathPromptOpen = true;
+
+        try
+        {
+            var launcherPath = this.PromptForLauncherPath(owner);
+            this.launcherPathPromptDeclined = launcherPath == null;
+            return launcherPath;
+        }
+        finally
+        {
+            this.launcherPathPromptOpen = false;
+        }
+    }
+
+    private string? PromptForLauncherPath(IWin32Window owner)
+    {
         using var dialog = new OpenFileDialog();
         dialog.Title = "Select LaunchNet7.exe";
         dialog.FileName = "LaunchNet7.exe";

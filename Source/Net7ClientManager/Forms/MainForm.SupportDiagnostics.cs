@@ -84,6 +84,12 @@ public sealed partial class MainForm
                 : "Inactive")
             .AppendLine();
 
+        builder.Append("Timing: Extra fleet command delay=")
+            .Append(commandSettings.ExtraDelayMilliseconds)
+            .Append(" ms | Extra login delay=")
+            .Append(this.clientManager.ExtraLoginDelayMilliseconds)
+            .AppendLine(" ms");
+
         if (!string.IsNullOrWhiteSpace(this.fleetFireAllKeyboardHookError))
         {
             builder.Append("Fleet Fire All hook error: ")

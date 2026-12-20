@@ -120,4 +120,6 @@ The Client slots panel offers two useful fleet-level actions:
 - **Create missing** starts each configured slot that is not currently represented by a running client.
 - **Keep alive** maintains the active profile by starting missing clients as needed.
 
+While **Create missing** is working, its button changes to **Stop**. The client that is already starting finishes, and no further clients are started. Stop also switches **Keep alive** off.
+
 Use **Create missing** for a one-time launch. Use **Keep alive** when the active profile should remain complete throughout the session.

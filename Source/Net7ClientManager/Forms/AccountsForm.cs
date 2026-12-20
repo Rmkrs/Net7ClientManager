@@ -21,27 +21,39 @@ public sealed class AccountsForm : ThemedForm
 
     private readonly Button editCharacterButton = new();
     private readonly Button deleteCharacterButton = new();
+    private readonly NumericUpDown extraLoginDelayNumeric = new();
 
     private GameAccount? selectedAccount;
     private int selectedCharacterSlotNumber = 1;
     private readonly Action<IReadOnlyList<GameAccount>> saveAccounts;
+    private readonly Action<int> saveExtraLoginDelay;
     private readonly AccountsGuidanceRequest? guidanceRequest;
     private bool guidanceApplied;
 
     public AccountsForm(
         IReadOnlyList<GameAccount> accounts,
-        Action<IReadOnlyList<GameAccount>> saveAccounts)
-        : this(accounts, saveAccounts, guidanceRequest: null)
+        Action<IReadOnlyList<GameAccount>> saveAccounts,
+        int extraLoginDelayMilliseconds,
+        Action<int> saveExtraLoginDelay)
+        : this(
+            accounts,
+            saveAccounts,
+            extraLoginDelayMilliseconds,
+            saveExtraLoginDelay,
+            guidanceRequest: null)
     {
     }
 
     internal AccountsForm(
         IReadOnlyList<GameAccount> accounts,
         Action<IReadOnlyList<GameAccount>> saveAccounts,
+        int extraLoginDelayMilliseconds,
+        Action<int> saveExtraLoginDelay,
         AccountsGuidanceRequest? guidanceRequest)
     {
         this.accounts = CloneAccounts(accounts);
         this.saveAccounts = saveAccounts;
+        this.saveExtraLoginDelay = saveExtraLoginDelay;
         this.guidanceRequest = guidanceRequest;
         this.selectedAccount = guidanceRequest?.AccountId is { } accountId
             ? this.accounts.FirstOrDefault(account => account.Id == accountId)
@@ -63,6 +75,7 @@ public sealed class AccountsForm : ThemedForm
         this.ConfigureHelpTour(this.ShowHelpTour);
 
         this.BuildUi();
+        this.extraLoginDelayNumeric.Value = extraLoginDelayMilliseconds;
         this.ReloadAccounts();
         this.ReloadCharacters();
         this.UpdateButtonState();
@@ -133,6 +146,10 @@ public sealed class AccountsForm : ThemedForm
                     "Update login details",
                     "Edit changes the selected account. This is where you add or replace the stored password when automatic login is not ready."),
                 new GuidedTourStep(
+                    () => this.extraLoginDelayNumeric,
+                    "Give slower computers more time",
+                    "If automatic login starts typing before the game is ready, raise this delay in steps of 500 ms until it works. Zero uses the built-in timing."),
+                new GuidedTourStep(
                     () => this.charactersPanel,
                     "Record the account's characters",
                     "Each account has character slots. Give the characters you use a name and profession so client slots can select them automatically."),
@@ -146,6 +163,7 @@ public sealed class AccountsForm : ThemedForm
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         this.ResizeEnd -= this.AccountsForm_Resize;
+        this.saveExtraLoginDelay((int)this.extraLoginDelayNumeric.Value);
 
         this.addAccountButton.Click -= this.AddAccountButton_OnClick;
         this.editAccountButton.Click -= this.EditAccountButton_OnClick;
@@ -200,13 +218,14 @@ public sealed class AccountsForm : ThemedForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 2,
+            RowCount = 3,
             Padding = new Padding(all: 8),
             BackColor = MainWindowTheme.Panel,
         };
 
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
 
         group.Controls.Add(layout);
 
@@ -260,8 +279,68 @@ public sealed class AccountsForm : ThemedForm
 
         layout.Controls.Add(buttonPanel, 0, 0);
         layout.Controls.Add(this.accountsPanel, 0, 1);
+        layout.Controls.Add(this.BuildExtraLoginDelayArea(), 0, 2);
 
         return group;
+    }
+
+    private Control BuildExtraLoginDelayArea()
+    {
+        var area = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill,
+            ColumnCount = 3,
+            RowCount = 2,
+            Margin = Padding.Empty,
+            Padding = new Padding(left: 4, top: 8, right: 4, bottom: 0),
+            BackColor = MainWindowTheme.Panel,
+        };
+
+        area.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        area.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        area.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        area.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        area.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+
+        this.extraLoginDelayNumeric.Dock = DockStyle.Fill;
+        this.extraLoginDelayNumeric.Minimum = 0;
+        this.extraLoginDelayNumeric.Maximum =
+            AppSettings.MaximumExtraLoginDelayMilliseconds;
+        this.extraLoginDelayNumeric.Increment = 500;
+        this.extraLoginDelayNumeric.TextAlign = HorizontalAlignment.Center;
+        this.extraLoginDelayNumeric.AccessibleName =
+            "Extra login delay in milliseconds";
+        MainWindowTheme.StyleNumericUpDown(this.extraLoginDelayNumeric);
+
+        var hint = CreateExtraLoginDelayLabel(
+            "Applies to all accounts. Raise this if automatic login types too early.");
+
+        area.Controls.Add(
+            CreateExtraLoginDelayLabel("Extra login delay"),
+            column: 0,
+            row: 0);
+        area.Controls.Add(this.extraLoginDelayNumeric, column: 1, row: 0);
+        area.Controls.Add(
+            CreateExtraLoginDelayLabel("ms"),
+            column: 2,
+            row: 0);
+        area.SetColumnSpan(hint, 3);
+        area.Controls.Add(hint, column: 0, row: 1);
+
+        return area;
+    }
+
+    private static Label CreateExtraLoginDelayLabel(string text)
+    {
+        return new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = text,
+            ForeColor = MainWindowTheme.MutedText,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Margin = Padding.Empty,
+        };
     }
 
     private Control BuildCharactersArea()

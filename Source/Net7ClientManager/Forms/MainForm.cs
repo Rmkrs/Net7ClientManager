@@ -391,7 +391,15 @@ public sealed partial class MainForm : ThemedForm
 
     private void CreateMissingClientsButton_OnClick(object? sender, EventArgs e)
     {
-        this.clientManager.CreateMissingClients(this);
+        if (this.clientManager.IsCreatingMissingClients)
+        {
+            this.clientManager.StopCreatingMissingClients();
+        }
+        else
+        {
+            this.clientManager.CreateMissingClients(this);
+        }
+
         this.RefreshAll();
     }
 
@@ -441,7 +449,10 @@ public sealed partial class MainForm : ThemedForm
             {
                 this.clientManager.SaveConfiguredAccounts(accounts);
                 this.RefreshAll();
-            });
+            },
+            this.clientManager.ExtraLoginDelayMilliseconds,
+            delay =>
+                this.clientManager.ExtraLoginDelayMilliseconds = delay);
         using var windowPlacement =
             this.clientManager.BindGlobalWindowPlacement(
                 form,

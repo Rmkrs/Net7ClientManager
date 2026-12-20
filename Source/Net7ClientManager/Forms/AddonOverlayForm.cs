@@ -29,7 +29,7 @@ internal sealed class AddonOverlayForm : Form
     private const int HostUiBaseHeight = 720;
     private const int AddonsTabBaseX = 796;
     private const int AddonsTabBaseY = 17;
-    private const int AddonsTabBaseWidth = 132;
+    private const int AddonsTabBaseWidth = 36;
     private const int AddonsTabBaseHeight = 19;
     private const int AddonsMenuBaseWidth = 240;
     private const int AddonsMenuItemBaseHeight = 25;
@@ -1424,7 +1424,7 @@ internal sealed class AddonOverlayForm : Form
 
         TextRenderer.DrawText(
             graphics,
-            "Client Manager",
+            "CM",
             this.GetFont(
                 9.5f * menu.Scale,
                 bold: true),

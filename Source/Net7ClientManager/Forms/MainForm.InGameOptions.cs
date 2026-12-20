@@ -50,6 +50,7 @@ public sealed partial class MainForm
             settings.CommandMenuPlacement,
             settings.CommandMenuHotKey,
             settings.FleetFireAllHotKey,
+            settings.ExtraDelayMilliseconds,
             new CommandPaletteFixedPosition(
                 settings.CommandMenuFixedPositionX,
                 settings.CommandMenuFixedPositionY),
@@ -177,6 +178,7 @@ public sealed partial class MainForm
         var previousHotKey = settings.CommandMenuHotKey;
         var previousFleetFireAllHotKey =
             settings.FleetFireAllHotKey;
+        var previousExtraDelay = settings.ExtraDelayMilliseconds;
         var previousPlacement = settings.CommandMenuPlacement;
         var previousPositionX = settings.CommandMenuFixedPositionX;
         var previousPositionY = settings.CommandMenuFixedPositionY;
@@ -258,6 +260,8 @@ public sealed partial class MainForm
                    "The Fleet Fire All keyboard hook is unavailable.";
         }
 
+        settings.ExtraDelayMilliseconds =
+            values.FleetCommandExtraDelayMilliseconds;
         this.clientManager.SetMissionWikiFeatureEnabled(
             processId,
             values.MissionWikiEnabled,
@@ -299,6 +303,7 @@ public sealed partial class MainForm
                 previousFleetFireAllHotKey;
             this.ApplyFleetFireAllHotKeyRuntimeSettings();
 
+            settings.ExtraDelayMilliseconds = previousExtraDelay;
             this.clientManager.SetMissionWikiFeatureEnabled(
                 processId,
                 previousMissionWikiEnabled,
@@ -343,7 +348,9 @@ public sealed partial class MainForm
                 values.FleetFireAllHotKey == Keys.None
                     ? "Not set"
                     : CommandPaletteHotKeyValidator.FormatHotKey(
-                        values.FleetFireAllHotKey)));
+                        values.FleetFireAllHotKey),
+                "; fleetExtraDelayMs=",
+                values.FleetCommandExtraDelayMilliseconds));
         return null;
     }
 

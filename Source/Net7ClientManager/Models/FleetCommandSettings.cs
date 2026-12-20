@@ -2,6 +2,8 @@ namespace Net7ClientManager.Models;
 
 public sealed class FleetCommandSettings
 {
+    public const int MaximumExtraDelayMilliseconds = 5000;
+
     // Retained for migration from settings written before the three-state
     // presentation model existed. New code uses CommandMenuShowMode.
     public bool CommandMenuEnabled { get; set; } = true;
@@ -23,6 +25,10 @@ public sealed class FleetCommandSettings
         FleetFormationMode.Block;
 
     public bool ReturnFocusToMain { get; set; } = true;
+
+    // Added to every wait in a fleet command, for computers on which the
+    // built-in timing is too fast. Zero keeps the built-in timing.
+    public int ExtraDelayMilliseconds { get; set; }
 
     public CommandPaletteShowMode EffectiveCommandMenuShowMode =>
         this.CommandMenuShowMode ??
@@ -58,6 +64,11 @@ public sealed class FleetCommandSettings
             this.CommandMenuFixedPositionY,
             0.0,
             1.0);
+
+        this.ExtraDelayMilliseconds = Math.Clamp(
+            this.ExtraDelayMilliseconds,
+            0,
+            MaximumExtraDelayMilliseconds);
     }
 
     public void SetCommandMenuShowMode(CommandPaletteShowMode showMode)

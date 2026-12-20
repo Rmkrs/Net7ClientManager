@@ -352,6 +352,9 @@ public sealed partial class MainForm
                 this.clientManager.SaveConfiguredAccounts(accounts);
                 this.RefreshAll();
             },
+            this.clientManager.ExtraLoginDelayMilliseconds,
+            delay =>
+                this.clientManager.ExtraLoginDelayMilliseconds = delay,
             guidanceRequest);
         using var windowPlacement =
             this.clientManager.BindGlobalWindowPlacement(

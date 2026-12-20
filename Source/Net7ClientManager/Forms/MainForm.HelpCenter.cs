@@ -299,7 +299,7 @@ public sealed partial class MainForm
             new(
                 () => this.createMissingClientsButton,
                 "Launch the complete selected profile",
-                "Create missing starts every configured slot that is not already running. Existing clients are left alone, so it can also rebuild only the missing parts of a fleet."),
+                "Create missing starts every configured slot that is not already running. Existing clients are left alone, so it can also rebuild only the missing parts of a fleet. While it is working, the button becomes Stop: the client that is already starting finishes, and no further clients are started."),
         };
 
         var slotRuntime = this.GetFirstProfileSlotRuntime();

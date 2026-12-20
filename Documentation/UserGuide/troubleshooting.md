@@ -19,6 +19,8 @@ Check the slot:
 - A saved pilot is selected when automatic pilot entry is enabled.
 - The slot is not sharing the same account with another slot in the active profile.
 
+If the login starts typing before the game accepts input, open **Accounts** and raise **Extra login delay** in steps of 500 ms until it works. The delay applies to automatic login and automatic pilot entry for all accounts.
+
 Earth & Beyond may reject managed input on a monitor positioned to the left of the primary monitor. Move the affected slot to a non-negative horizontal position and test again.
 
 ## The wrong pilot appears in a slot

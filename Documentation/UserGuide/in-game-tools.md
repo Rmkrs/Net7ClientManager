@@ -1,8 +1,8 @@
 # The in-game Client Manager
 
-Once a hosted pilot reaches the game, Net7 Client Manager adds a **Client Manager** tab to the game interface. This is the launchpad for built-in tools and installed add-ons.
+Once a hosted pilot reaches the game, Net7 Client Manager adds a small **CM** tab to the game interface. This is the launchpad for built-in tools and installed add-ons.
 
-![The in-game Client Manager tab showing all built-in tools and entries.](assets/screenshots/in-game-menu.png)
+![The in-game Client Manager menu showing all built-in tools and entries.](assets/screenshots/in-game-menu.png)
 
 ## Built-in entries
 
@@ -44,6 +44,10 @@ The shortcut is checked against Earth & Beyond’s own controls to avoid an acci
 **Fleet Fire All** is an optional direct shortcut for combat without opening the Command Palette. When the foreground pilot already has a target, the shortcut sends **Fire All** to that pilot first and then runs the existing **Assist Me** flow for the same controlled followers. Focus returns to the invoking pilot when the sequence finishes.
 
 The shortcut is unset by default. It may deliberately reuse the pilot’s normal **Fire All Weapons** key; conflicts with other Earth & Beyond controls are still rejected.
+
+### Extra delay
+
+Fleet commands switch between game windows and need each one to keep up. If some pilots get the target but do not fire, or miss other fleet commands, raise **Extra delay** in steps of 100 ms until every pilot responds. It is added after switching to a pilot, after targeting, and before moving on to the next pilot. The default of 0 uses the built-in timing.
 
 ### Mission Wiki
 

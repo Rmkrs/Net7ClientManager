@@ -865,7 +865,10 @@ internal sealed class SlotEditorForm : ThemedForm
 
         using var form = new AccountsForm(
             this.clientManager.ConfiguredAccounts,
-            this.clientManager.SaveConfiguredAccounts);
+            this.clientManager.SaveConfiguredAccounts,
+            this.clientManager.ExtraLoginDelayMilliseconds,
+            delay =>
+                this.clientManager.ExtraLoginDelayMilliseconds = delay);
         using var windowPlacement =
             this.clientManager.BindGlobalWindowPlacement(
                 form,

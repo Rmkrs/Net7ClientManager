@@ -125,6 +125,11 @@ internal sealed class FleetCommandService
             case FleetCommandScope.Followers:
                 foreach (var follower in context.Followers)
                 {
+                    await this.SettleClientFocusAsync(
+                        follower,
+                        context,
+                        cancellationToken).ConfigureAwait(true);
+
                     await this.ExecuteClientStepsAsync(
                         follower,
                         block.Steps,
@@ -137,12 +142,22 @@ internal sealed class FleetCommandService
             case FleetCommandScope.All:
                 foreach (var follower in context.Followers)
                 {
+                    await this.SettleClientFocusAsync(
+                        follower,
+                        context,
+                        cancellationToken).ConfigureAwait(true);
+
                     await this.ExecuteClientStepsAsync(
                         follower,
                         block.Steps,
                         context,
                         cancellationToken).ConfigureAwait(true);
                 }
+
+                await this.SettleClientFocusAsync(
+                    context.Pilot,
+                    context,
+                    cancellationToken).ConfigureAwait(true);
 
                 await this.ExecuteClientStepsAsync(
                     context.Pilot,
@@ -154,6 +169,11 @@ internal sealed class FleetCommandService
             case FleetCommandScope.Target:
                 if (context.Target != null)
                 {
+                    await this.SettleClientFocusAsync(
+                        context.Target,
+                        context,
+                        cancellationToken).ConfigureAwait(true);
+
                     await this.ExecuteClientStepsAsync(
                         context.Target,
                         block.Steps,
@@ -173,6 +193,34 @@ internal sealed class FleetCommandService
             default:
                 throw new InvalidOperationException($"Unsupported fleet command scope '{block.Scope}'.");
         }
+    }
+
+    /// <summary>
+    /// Gives a client the configured extra time after switching to it and
+    /// before its first input. Does nothing with the built-in timing.
+    /// </summary>
+    private async Task SettleClientFocusAsync(
+        ClientInstance client,
+        FleetCommandExecutionContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.ExtraDelay <= TimeSpan.Zero ||
+            client.GameWindowHandle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        using var foregroundLease =
+            await this.foregroundInputCoordinator
+                .AcquireAsync(cancellationToken)
+                .ConfigureAwait(true);
+
+        _ = NativeMethods.TryFocusWindowForKeyboardInput(
+            client.GameWindowHandle);
+
+        await Task.Delay(
+            context.ExtraDelay,
+            cancellationToken).ConfigureAwait(true);
     }
 
     private async Task ExecuteClientStepsAsync(
@@ -238,6 +286,7 @@ internal sealed class FleetCommandService
             case FleetCommandStepKind.Delay:
                 await ExecuteDelayStepAsync(
                     step,
+                    context,
                     cancellationToken).ConfigureAwait(true);
                 return true;
 
@@ -492,7 +541,8 @@ internal sealed class FleetCommandService
                 : invokingSnapshot.LocalPlayerObjectId,
             selectTargetOfPilot
                 ? invokingSnapshot.Target.Name
-                : context.PilotName);
+                : context.PilotName,
+            context.ExtraDelay);
     }
 
     private async Task<InputActionExecutionResult> ExecuteNamedActionWithResultAsync(
@@ -597,15 +647,20 @@ internal sealed class FleetCommandService
 
     private static async Task ExecuteDelayStepAsync(
         FleetCommandStep step,
+        FleetCommandExecutionContext context,
         CancellationToken cancellationToken)
     {
-        if (step.Milliseconds <= 0)
+        var delay =
+            TimeSpan.FromMilliseconds(step.Milliseconds) +
+            context.ExtraDelay;
+
+        if (delay <= TimeSpan.Zero)
         {
             return;
         }
 
         await Task.Delay(
-            step.Milliseconds,
+            delay,
             cancellationToken).ConfigureAwait(true);
     }
 
@@ -950,7 +1005,8 @@ internal sealed class FleetCommandService
         string InvokingPilotName,
         int GroupMemberSlot,
         uint ExpectedTargetObjectId,
-        string ExpectedTargetName)
+        string ExpectedTargetName,
+        TimeSpan ExtraDelay)
     {
         private static readonly TimeSpan TargetSettleTimeout = TimeSpan.FromMilliseconds(1250);
         private static readonly TimeSpan TargetSettlePollInterval = TimeSpan.FromMilliseconds(50);
@@ -972,7 +1028,8 @@ internal sealed class FleetCommandService
         {
             var startedAt = DateTimeOffset.UtcNow;
 
-            while (DateTimeOffset.UtcNow - startedAt < TargetSettleTimeout)
+            while (DateTimeOffset.UtcNow - startedAt <
+                   TargetSettleTimeout + this.ExtraDelay)
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
@@ -1021,5 +1078,9 @@ internal sealed class FleetCommandService
         IReadOnlyList<ClientInstance> Followers,
         FleetCommandSettings Settings,
         string PilotName,
-        IReadOnlyDictionary<string, string> Arguments);
+        IReadOnlyDictionary<string, string> Arguments)
+    {
+        public TimeSpan ExtraDelay { get; } =
+            TimeSpan.FromMilliseconds(Settings.ExtraDelayMilliseconds);
+    }
 }

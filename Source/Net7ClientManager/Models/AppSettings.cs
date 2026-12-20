@@ -2,6 +2,8 @@ namespace Net7ClientManager.Models;
 
 public sealed class AppSettings
 {
+    public const int MaximumExtraLoginDelayMilliseconds = 30000;
+
     private static readonly SlotResolutionPreset[] defaultSlotResolutionPresets =
     [
         new() { Name = "640×480", Width = 640, Height = 480 },
@@ -40,6 +42,10 @@ public sealed class AppSettings
     public bool AutoAssignNewClients { get; init; } = true;
 
     public string? PathToNet7Launcher { get; set; }
+
+    // Added to the automatic login and character selection waits, for
+    // computers on which the built-in timing is too fast.
+    public int ExtraLoginDelayMilliseconds { get; set; }
 
     public Guid? CurrentProfileId { get; set; }
 
@@ -112,6 +118,10 @@ public sealed class AppSettings
 
     public void EnsureDefaults()
     {
+        this.ExtraLoginDelayMilliseconds = Math.Clamp(
+            this.ExtraLoginDelayMilliseconds,
+            0,
+            MaximumExtraLoginDelayMilliseconds);
         this.MainWindow ??= new MainWindowSettings();
         this.QuickLaunch ??= new QuickLaunchSettings();
         this.FleetCommands ??= new FleetCommandSettings();

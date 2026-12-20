@@ -16,6 +16,7 @@ internal sealed record InGameOptionsValues(
     CommandPalettePlacementMode PlacementMode,
     Keys HotKey,
     Keys FleetFireAllHotKey,
+    int FleetCommandExtraDelayMilliseconds,
     CommandPaletteFixedPosition FixedPosition,
     bool MissionWikiEnabled,
     bool RecordMissionHistory,
@@ -51,6 +52,7 @@ internal sealed class InGameOptionsForm : ThemedForm
     private readonly TextBox fleetFireAllShortcutTextBox = new();
     private readonly Button fleetFireAllChangeButton = new();
     private readonly Button fleetFireAllClearButton = new();
+    private readonly NumericUpDown fleetExtraDelayNumeric = new();
     private readonly Button setPositionButton = new();
     private readonly ThemedCheckBox missionWikiCheckBox = new();
     private readonly ThemedCheckBox missionHistoryCheckBox = new();
@@ -117,7 +119,7 @@ internal sealed class InGameOptionsForm : ThemedForm
         this.Text = "In-Game Options";
         this.Icon = ResourceLoader.Net7ClientManagerIcon;
         this.StartPosition = FormStartPosition.CenterParent;
-        this.ClientSize = new Size(width: 650, height: 924);
+        this.ClientSize = new Size(width: 650, height: 958);
         this.MinimumSize = this.Size;
         this.MaximumSize = this.Size;
         this.BackColor = MainWindowTheme.Background;
@@ -229,6 +231,10 @@ internal sealed class InGameOptionsForm : ThemedForm
                     "Fire the whole fleet with one shortcut",
                     "Fleet Fire All fires the foreground pilot first, then makes eligible followers acquire that pilot's target and fire."),
                 new GuidedTourStep(
+                    () => this.fleetExtraDelayNumeric,
+                    "Give slower computers more time",
+                    "If some pilots miss fleet commands such as Fleet Fire All, raise this delay in steps of 100 ms until every pilot keeps up. Zero uses the built-in timing."),
+                new GuidedTourStep(
                     () => this.missionWikiCheckBox,
                     "Turn in-game helpers on or off",
                     "Mission Wiki, Finder behaviour, vendor assistance, buff durations, and enhanced item tooltips can be enabled independently for the active game experience."),
@@ -265,7 +271,7 @@ internal sealed class InGameOptionsForm : ThemedForm
 
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 38f));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 280f));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 314f));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 88f));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 138f));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 94f));
@@ -308,7 +314,7 @@ internal sealed class InGameOptionsForm : ThemedForm
         {
             Dock = DockStyle.Fill,
             ColumnCount = 4,
-            RowCount = 7,
+            RowCount = 8,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
         };
@@ -318,6 +324,7 @@ internal sealed class InGameOptionsForm : ThemedForm
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 118f));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 28f));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34f));
@@ -429,6 +436,45 @@ internal sealed class InGameOptionsForm : ThemedForm
             3,
             4);
 
+        this.fleetExtraDelayNumeric.Dock = DockStyle.Fill;
+        this.fleetExtraDelayNumeric.Minimum = 0;
+        this.fleetExtraDelayNumeric.Maximum =
+            FleetCommandSettings.MaximumExtraDelayMilliseconds;
+        this.fleetExtraDelayNumeric.Increment = 100;
+        this.fleetExtraDelayNumeric.TextAlign =
+            HorizontalAlignment.Center;
+        this.fleetExtraDelayNumeric.Margin =
+            new Padding(0, 6, 0, 5);
+        this.fleetExtraDelayNumeric.AccessibleName =
+            "Extra fleet command delay in milliseconds";
+        MainWindowTheme.StyleNumericUpDown(
+            this.fleetExtraDelayNumeric);
+        this.fleetExtraDelayNumeric.Value =
+            this.initialValues.FleetCommandExtraDelayMilliseconds;
+
+        var fleetExtraDelayHint = new Label
+        {
+            Dock = DockStyle.Fill,
+            Text = "ms. Raise if alts miss commands.",
+            ForeColor = MainWindowTheme.MutedText,
+            TextAlign = ContentAlignment.MiddleLeft,
+            AutoEllipsis = true,
+            Margin = new Padding(8, 0, 0, 0),
+        };
+        layout.Controls.Add(
+            this.CreateFieldLabel("Extra delay"),
+            0,
+            5);
+        layout.Controls.Add(
+            this.fleetExtraDelayNumeric,
+            1,
+            5);
+        layout.SetColumnSpan(fleetExtraDelayHint, 2);
+        layout.Controls.Add(
+            fleetExtraDelayHint,
+            2,
+            5);
+
         var behaviorLabel = new Label
         {
             Dock = DockStyle.Fill,
@@ -439,7 +485,7 @@ internal sealed class InGameOptionsForm : ThemedForm
             Margin = Padding.Empty,
         };
         layout.SetColumnSpan(behaviorLabel, 4);
-        layout.Controls.Add(behaviorLabel, 0, 5);
+        layout.Controls.Add(behaviorLabel, 0, 6);
 
         this.statusLabel.Dock = DockStyle.Fill;
         this.statusLabel.ForeColor = MainWindowTheme.MutedText;
@@ -447,7 +493,7 @@ internal sealed class InGameOptionsForm : ThemedForm
         this.statusLabel.AutoEllipsis = true;
         this.statusLabel.Margin = new Padding(0, 3, 0, 0);
         layout.SetColumnSpan(this.statusLabel, 4);
-        layout.Controls.Add(this.statusLabel, 0, 6);
+        layout.Controls.Add(this.statusLabel, 0, 7);
 
         panel.Controls.Add(layout);
         return panel;
@@ -1285,6 +1331,7 @@ internal sealed class InGameOptionsForm : ThemedForm
                 this.GetPlacementMode(),
                 this.selectedHotKey,
                 this.selectedFleetFireAllHotKey,
+                (int)this.fleetExtraDelayNumeric.Value,
                 this.selectedFixedPosition,
                 this.missionWikiCheckBox.Checked,
                 this.missionHistoryCheckBox.Checked,
@@ -1408,6 +1455,7 @@ internal sealed class InGameOptionsForm : ThemedForm
         this.fleetFireAllClearButton.Enabled =
             !this.applying &&
             this.selectedFleetFireAllHotKey != Keys.None;
+        this.fleetExtraDelayNumeric.Enabled = !this.applying;
         this.setPositionButton.Enabled = fixedPosition && !this.applying;
         var validItemToolTipOffsets =
             this.TryGetItemToolTipOffsets(out _, out _);

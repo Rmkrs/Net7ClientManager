@@ -179,6 +179,7 @@ public sealed class ClientManager : IDisposable
     private List<GameAccount> accounts;
     private bool createMissingClientsRequested;
     private bool clientCreationTickActive;
+    private bool scanningExistingClients;
     private bool launcherPathPromptOpen;
     private bool launcherPathPromptDeclined;
     private DateTimeOffset? nextMissingClientStartAllowedAt;
@@ -3431,7 +3432,19 @@ public sealed class ClientManager : IDisposable
         }
 
         this.clientObservationCoordinator.Start();
-        this.clientProcessWatcher.Start();
+        // Clients that are already running when the manager starts may be
+        // the fleet of an earlier session, so they keep profile placement.
+        this.scanningExistingClients = true;
+
+        try
+        {
+            this.clientProcessWatcher.Start();
+        }
+        finally
+        {
+            this.scanningExistingClients = false;
+        }
+
         this.clientWindowTimer.Start();
         this.hostedClientActivationTimer.Start();
         this.socialCoordinator.Start();
@@ -9537,6 +9550,13 @@ public sealed class ClientManager : IDisposable
             this.pendingManagedClientLaunch = null;
             this.expectManagerStartedClientUntil = null;
             this.launcherSession = null;
+        }
+        else if (!this.scanningExistingClients)
+        {
+            // Started by hand while the manager runs: host it, but leave the
+            // profile slots and their automatic login to the manager's own
+            // launches, so Create missing and Keep alive still fill them.
+            client.AllowProfileAutoAssignment = false;
         }
 
         lock (this.lockObject)

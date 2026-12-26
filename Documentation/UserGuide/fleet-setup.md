@@ -120,6 +120,8 @@ The Client slots panel offers two useful fleet-level actions:
 - **Create missing** starts each configured slot that is not currently represented by a running client.
 - **Keep alive** maintains the active profile by starting missing clients as needed.
 
+A client you start yourself with the Net-7 launcher while the manager is running is hosted in its own window, but it does not take a profile slot and is not logged in automatically. Clients that are already running when the manager starts are placed in the profile as usual.
+
 While **Create missing** is working, its button changes to **Stop**. The client that is already starting finishes, and no further clients are started. Stop also switches **Keep alive** off.
 
 Use **Create missing** for a one-time launch. Use **Keep alive** when the active profile should remain complete throughout the session.
